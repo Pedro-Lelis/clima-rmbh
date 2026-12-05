@@ -178,13 +178,13 @@ table Medidas
 			    & " · viés positivo = previsão acima do real"
 		lineageTag: 52af3d95-4aca-4f1e-8842-828bfa1da394
 
-	measure 'Erro médio máx' = AVERAGEX ( vw_previsao_x_realizado, ABS ( vw_previsao_x_realizado[erro_temp_max] ) )
+	measure 'Erro médio máx' = IF ( [Amostra suficiente], AVERAGEX ( vw_previsao_x_realizado, ABS ( vw_previsao_x_realizado[erro_temp_max] ) ) )
 		formatString: 0.0" °C"
 		lineageTag: d23c581e-2625-4b23-a0ae-36c859b9c181
 
 		annotation PBI_FormatHint = {"isCustom":true}
 
-	measure 'Erro médio mín' = AVERAGEX ( vw_previsao_x_realizado, ABS ( vw_previsao_x_realizado[erro_temp_min] ) )
+	measure 'Erro médio mín' = IF ( [Amostra suficiente], AVERAGEX ( vw_previsao_x_realizado, ABS ( vw_previsao_x_realizado[erro_temp_min] ) ) )
 		formatString: 0.0" °C"
 		lineageTag: 295a2c7b-4aec-45a7-954f-6156b50e0b5e
 
@@ -204,10 +204,12 @@ table Medidas
 
 	measure 'Acerto de chuva' =
 			
-			DIVIDE (
-			    COUNTROWS ( FILTER ( vw_previsao_x_realizado,
-			        vw_previsao_x_realizado[choveu_previsto] = vw_previsao_x_realizado[choveu_realizado] ) ),
-			    COUNTROWS ( vw_previsao_x_realizado )
+			IF ( [Amostra suficiente],
+			    DIVIDE (
+			        COUNTROWS ( FILTER ( vw_previsao_x_realizado,
+			            vw_previsao_x_realizado[choveu_previsto] = vw_previsao_x_realizado[choveu_realizado] ) ),
+			        COUNTROWS ( vw_previsao_x_realizado )
+			    )
 			)
 		formatString: 0%;-0%;0%
 		lineageTag: aee6c59f-e7d4-4fbe-95a9-e562044350b5
@@ -216,11 +218,22 @@ table Medidas
 		formatString: 0
 		lineageTag: 80a55442-4a8d-4850-8a50-f652cd1671c6
 
+	/// Minimo de previsoes avaliadas para um ponto aparecer: com menos, o ponto e ruido.
+	/// Caso que motivou (05/12/2026): antecedencia 15 tinha uma previsao so.
+	measure 'Amostra suficiente' = [Previsões avaliadas] >= 5
+		isHidden
+		lineageTag: 23a053de-57db-4c23-8a37-d1b05b52a691
+
 	measure 'Dias avaliados' = DISTINCTCOUNT ( vw_previsao_x_realizado[data_id] )
 		formatString: 0
 		lineageTag: 5b25b77d-b061-48ba-8eee-907587a1970f
 
-	measure 'Maior antecedência' = MAX ( vw_previsao_x_realizado[antecedencia_dias] )
+	measure 'Maior antecedência' =
+			
+			MAXX (
+			    FILTER ( VALUES ( vw_previsao_x_realizado[antecedencia_dias] ), [Amostra suficiente] ),
+			    vw_previsao_x_realizado[antecedencia_dias]
+			)
 		formatString: 0" dias"
 		lineageTag: b7c4a087-123b-44a3-ac6b-d3ba04ef3959
 

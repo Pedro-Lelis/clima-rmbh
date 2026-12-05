@@ -218,6 +218,9 @@ GO
    erro = previsto - realizado: positivo = a previsao exagerou.
    Realizado = o proprio modelo de previsao depois que o dia passa (mesma grade,
    isola o erro da previsao); nao e o ERA5.
+   So entra previsao que existe: a foto sai na carga das 00h10, quando o ultimo
+   dia do horizonte (antecedencia 15) ainda vem sem os valores diarios da fonte.
+   Sem o filtro, o NULL virava "previu seco" no acerto de chuva (05/12/2026).
    --------------------------------------------------------------------------- */
 CREATE OR ALTER VIEW bi.vw_previsao_x_realizado
 AS
@@ -246,7 +249,10 @@ FROM dbo.fact_previsao_snapshot_dia s
 JOIN dbo.fact_clima_atual_dia r
   ON r.municipio_id = s.municipio_id
  AND r.data_id      = s.data_id
- AND r.eh_previsao  = 0;
+ AND r.eh_previsao  = 0
+WHERE s.temperatura_2m_max IS NOT NULL
+  AND s.temperatura_2m_min IS NOT NULL
+  AND s.precipitacao_total IS NOT NULL;
 GO
 
 /* ---------------------------------------------------------------------------
