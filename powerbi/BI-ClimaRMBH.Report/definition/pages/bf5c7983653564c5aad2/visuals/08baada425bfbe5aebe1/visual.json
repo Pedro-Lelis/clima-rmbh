@@ -266,56 +266,5 @@
       ]
     },
     "drillFilterOtherVisuals": true
-  },
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "208dc124136cdebe6344",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "vw_dias_analogos"
-              }
-            },
-            "Property": "ano_analogo"
-          }
-        },
-        "type": "Advanced"
-      },
-      {
-        "name": "627460fd13f680e717a9",
-        "field": {
-          "Measure": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "vw_dias_analogos"
-              }
-            },
-            "Property": "Chuva média depois"
-          }
-        },
-        "type": "Advanced"
-      },
-      {
-        "name": "901224f8b3b903352657",
-        "field": {
-          "Aggregation": {
-            "Expression": {
-              "Column": {
-                "Expression": {
-                  "SourceRef": {
-                    "Entity": "vw_dias_analogos"
-                  }
-                },
-                "Property": "posicao"
-              }
-            },
-            "Function": 3
-          }
-        },
-        "type": "Advanced"
-      }
-    ]
   }
 }

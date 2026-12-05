@@ -277,5 +277,23 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "87487c9ef0bf4ec16ee0",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_dias_analogos"
+              }
+            },
+            "Property": "Dia previsto"
+          }
+        },
+        "type": "Categorical"
+      }
+    ]
   }
 }

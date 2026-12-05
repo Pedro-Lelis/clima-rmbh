@@ -333,5 +333,51 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "7807916fbb7430b72228",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_historico_ano"
+              }
+            },
+            "Property": "ano"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "47f3abf916b5a9424a91",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Medidas"
+              }
+            },
+            "Property": "Anomalia"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "9bf69a4872685dbe3c36",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Medidas"
+              }
+            },
+            "Property": "Anomalia média 10 anos"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
   }
 }

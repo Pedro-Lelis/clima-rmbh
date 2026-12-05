@@ -304,7 +304,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Média 1961 – 1990'"
+                  "Value": "'Média 1961–1990'"
                 }
               }
             }

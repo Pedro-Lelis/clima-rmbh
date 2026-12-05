@@ -2,7 +2,7 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "66f26a7c5b0579c24ac0",
   "position": {
-    "x": 219.90147783251231,
+    "x": 234,
     "y": 86.009852216748769,
     "z": 1000,
     "height": 59.408866995073893,
@@ -200,5 +200,23 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "784494640619c0f3c5a3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Medidas"
+              }
+            },
+            "Property": "Subtitulo Historico"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
   }
 }

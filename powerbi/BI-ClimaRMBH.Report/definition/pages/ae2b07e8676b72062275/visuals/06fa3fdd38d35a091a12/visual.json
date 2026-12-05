@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "06fa3fdd38d35a091a12",
   "position": {
-    "x": 220,
+    "x": 234,
     "y": 86.25,
     "z": 1000,
     "height": 58.75,
-    "width": 313.75,
+    "width": 350,
     "tabOrder": 1000
   },
   "visual": {
@@ -231,5 +231,23 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "79906a5a1598ce4bfa7f",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Medidas"
+              }
+            },
+            "Property": "Ultima Leitura"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
   }
 }

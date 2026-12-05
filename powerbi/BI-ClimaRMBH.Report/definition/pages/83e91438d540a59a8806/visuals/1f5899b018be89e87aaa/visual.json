@@ -4,10 +4,10 @@
   "position": {
     "x": 758,
     "y": 493,
-    "z": 5008,
+    "z": 9000,
     "height": 211,
     "width": 492,
-    "tabOrder": 5008
+    "tabOrder": 8000
   },
   "visual": {
     "visualType": "tableEx",
@@ -288,5 +288,65 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "c045980179e5a80a3fd2",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "dt_inicio"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "edbb5e27829928ca33e3",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "Rotina"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "4d5d75e5eb928649fec5",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "status"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "91f36a717bbb50c379a2",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "duracao_s"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
   }
 }

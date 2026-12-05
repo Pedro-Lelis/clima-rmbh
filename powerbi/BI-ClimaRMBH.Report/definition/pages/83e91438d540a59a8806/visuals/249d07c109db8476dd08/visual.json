@@ -4,10 +4,10 @@
   "position": {
     "x": 250,
     "y": 493,
-    "z": 5007,
+    "z": 8000,
     "height": 211,
     "width": 492,
-    "tabOrder": 5007
+    "tabOrder": 7000
   },
   "visual": {
     "visualType": "lineChart",
@@ -28,8 +28,8 @@
               },
               "queryRef": "vw_execucoes.dt_inicio",
               "nativeQueryRef": "Início",
-              "displayName": "Início",
-              "active": true
+              "active": true,
+              "displayName": "Início"
             }
           ]
         },
@@ -225,6 +225,34 @@
           ]
         },
         "howCreated": "User"
+      },
+      {
+        "name": "29b5e3a1e8e6a44b762a",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "dt_inicio"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "0bbefdb3820e900040e4",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "Duração (s)"
+          }
+        },
+        "type": "Advanced"
       }
     ]
   }

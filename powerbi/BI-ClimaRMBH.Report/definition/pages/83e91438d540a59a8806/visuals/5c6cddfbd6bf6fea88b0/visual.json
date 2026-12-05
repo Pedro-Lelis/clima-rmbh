@@ -4,10 +4,10 @@
   "position": {
     "x": 250,
     "y": 266,
-    "z": 5006,
+    "z": 7000,
     "height": 211,
     "width": 1000,
-    "tabOrder": 5006
+    "tabOrder": 6000
   },
   "visual": {
     "visualType": "pivotTable",
@@ -385,21 +385,7 @@
         "howCreated": "User"
       },
       {
-        "name": "c1baf0c6d2a2cc5a03be",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "vw_execucoes"
-              }
-            },
-            "Property": "Dia execução"
-          }
-        },
-        "type": "Categorical"
-      },
-      {
-        "name": "a0eb936aadf3e10b98cc",
+        "name": "d1fbc04804e6050bdb59",
         "field": {
           "Column": {
             "Expression": {
@@ -413,7 +399,21 @@
         "type": "Advanced"
       },
       {
-        "name": "5461d1b527a6650d7d35",
+        "name": "f499e8ac90c2d9abea52",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_execucoes"
+              }
+            },
+            "Property": "Dia execução"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "9f380113782d122e1bef",
         "field": {
           "Measure": {
             "Expression": {

@@ -512,27 +512,6 @@
           "selector": {
             "id": "default"
           }
-        },
-        {
-          "properties": {
-            "topMargin": {
-              "expr": {
-                "Literal": {
-                  "Value": "8L"
-                }
-              }
-            },
-            "paddingIndividual": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            }
-          },
-          "selector": {
-            "metadata": "Medidas.Temperatura"
-          }
         }
       ],
       "referenceLabel": [
@@ -727,7 +706,7 @@
             "titleFontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "11D"
+                  "Value": "10D"
                 }
               }
             }
@@ -783,7 +762,7 @@
             "valueFontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "11D"
+                  "Value": "10D"
                 }
               }
             }
