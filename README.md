@@ -6,7 +6,8 @@ pelo **Apache Airflow** numa VPS Linux e painel final em **Power BI**. Cobre
 Ibirité, Belo Horizonte e municípios vizinhos da RMBH, de 1940 até hoje.
 
 Projeto de portfólio: ingestão de uma fonte real e viva, modelagem dimensional,
-administração do banco, orquestração, qualidade de dados e BI.
+administração do banco, orquestração, qualidade de dados e BI. As telas do
+painel estão em [Painel Power BI](#painel-power-bi).
 
 ## Estado
 
@@ -22,7 +23,10 @@ administração do banco, orquestração, qualidade de dados e BI.
 | Alerta de falha das DAGs pelo Telegram | em operação |
 | Deploy por Git: a VPS roda um clone deste repositório | concluído |
 | Checagens de qualidade: completude, nulos, faixas de valores e atualidade | em operação |
-| Painel Power BI | planejado |
+| Foto diária da previsão, para medir o erro por antecedência | em operação |
+| Dias análogos por busca vetorial (tipo `VECTOR` do SQL Server 2025) | em operação |
+| Dicionário de dados gerado das descrições gravadas no banco | concluído |
+| Painel Power BI de 5 páginas, lendo só as views do schema `bi` | concluído |
 
 ## Arquitetura
 
@@ -30,11 +34,12 @@ administração do banco, orquestração, qualidade de dados e BI.
                  ┌───────────────────────── VPS Ubuntu 24.04 ──────────────────────────┐
                  │                                                                     │
  Open-Meteo ─────┼─▶ ingestao.py ──▶ stg_* ──MERGE──▶ fact_* / dim_*   (SQL Server)    │
- /v1/archive     │       ▲                                                             │
- /v1/forecast    │       │ dispara                                                     │
+ /v1/archive     │       ▲                                  │                          │
+ /v1/forecast    │       │ dispara                          ├─▶ vet_* (busca vetorial) │
+                 │       │                                  └─▶ views do schema bi ────┼──▶ Power BI
                  │   Airflow 3                                                         │
-                 │     clima_incremental   de hora em hora, + 3 checagens de qualidade │
-                 │     clima_historico     diária, ERA5 + checagem de atualidade       │
+                 │     clima_incremental   horária: 3 checagens + foto da previsão     │
+                 │     clima_historico     diária: ERA5, atualidade, dias análogos     │
                  │     manutencao_backup   diária: BACKUP ─▶ VERIFYONLY ─▶ rclone ─────┼──▶ Google Drive
                  │     falha em qualquer tarefa ───────────────────────────────────────┼──▶ Telegram
                  │       │ estado interno                                              │
@@ -70,6 +75,14 @@ Quatro fatos, não uma: **origem** (reanálise histórica × modelo de previsão
   0-1 / 1-3 / 3-9 / 9-27 / 27-81 cm. Além disso o forecast traz medidas que o
   archive não tem (visibilidade, índice UV, probabilidade de chuva) e seus valores
   são *revisados* a cada coleta, enquanto a reanálise é estável.
+
+Em volta das quatro: `fact_previsao_snapshot_dia` guarda a foto diária da
+previsão ([abaixo](#foto-diária-da-previsão)), as tabelas `vet_*` fazem a
+[busca de dias análogos](#dias-análogos-busca-vetorial) e as `etl_*` controlam a
+carga. Cada tabela e cada coluna estão descritas no
+[dicionário de dados](docs/dicionario_dados.md), gerado das descrições gravadas
+no próprio banco (`MS_Description`): o texto mora junto do schema, e o documento
+não se edita à mão.
 
 ### Decisões de modelagem
 
@@ -165,7 +178,9 @@ Duas DAGs de coleta e uma de manutenção. A coleta incremental é a DAG
   Airflow tem o seu próprio, e as dependências dos dois não se misturam;
 * três checagens de qualidade em paralelo logo depois da carga — completude,
   nulos e faixas de valores (abaixo) — e, se a de faixas falhar, uma tarefa que
-  guarda no log as linhas que quebraram.
+  guarda no log as linhas que quebraram;
+* com as três verdes, a foto diária da previsão (abaixo): só carga validada vira
+  histórico de previsão.
 
 ### Checagem de completude
 
@@ -260,6 +275,42 @@ sem tabela nem login novo. Com a checagem verde, a tarefa fica *skipped*. A
 próxima falha já chega com a resposta da pergunta que decide a regra: o defeito
 está só na previsão (vira aviso) ou também no realizado (continua bloqueando)?
 
+### Foto diária da previsão
+
+A `fact_clima_atual_dia` é reescrita a cada hora: quando o dia chega, a previsão
+feita para ele é sobrescrita pelo realizado. Sem guardar a previsão, "quanto ela
+erra com 1, 3 ou 7 dias de antecedência" não tem resposta.
+
+A tarefa `gravar_snapshot_previsao`
+([`gravar_snapshot_previsao.sql`](airflow/dags/sql/gravar_snapshot_previsao.sql))
+copia os 16 dias previstos para a
+[`fact_previsao_snapshot_dia`](sql/10_fact_previsao_snapshot_dia.sql), com a
+antecedência de cada um (0 a 15 dias):
+
+* **Uma vez por dia, tentada toda hora.** A chave (data da coleta, município, dia
+  previsto) com `NOT EXISTS` faz a primeira carga validada do dia gravar 96
+  linhas (6 municípios × 16 dias) e as seguintes não fazerem nada. Se as
+  checagens falharem à meia-noite, a foto sai na próxima hora que passar; o dia
+  só se perde se as 24 falharem.
+* **Só depois das três checagens.** Uma previsão com defeito na foto viraria, no
+  painel, um erro de previsão que a fonte nunca cometeu.
+* **A data da coleta vem do `dt_carga` dos dados**, não do relógio da tarefa: se
+  a última carga for de ontem, a foto não grava dados de ontem com a data de hoje.
+* **Login próprio**, que só lê a origem e só insere na tabela da foto.
+
+O histórico de previsões começa no dia em que a tarefa entrou em produção, e é
+ele que alimenta a página "Previsão × real" do painel.
+
+**O painel achou um defeito da foto (05/12/2026).** Com 15 dias de antecedência,
+a página mostrava erro da máxima perto de zero e acerto de chuva de 14%. A
+consulta mostrou o motivo: desde o segundo dia, o último dia do horizonte é
+gravado sem os valores diários, porque na carga das 00h10 a fonte ainda não o
+entrega completo (às 14h, a API já devolve o dia inteiro). O erro de 15 dias
+vinha de uma única previsão, e o acerto de chuva contava a previsão ausente como
+"previu seco". A view passou a avaliar só previsão que existe, e o painel esconde
+antecedência com menos de 5 previsões avaliadas. Tirar a foto com o dia completo
+ficou no roteiro.
+
 ### Histórico
 
 A DAG [`clima_historico`](airflow/dags/clima_historico.py) roda `ingestao.py
@@ -293,6 +344,10 @@ antes de **hoje − 7**, um dia de tolerância para atraso pontual da fonte.
 * **A checagem depende da carga** (`carregar >> checar`). Sem a dependência, as
   duas rodariam juntas e a checagem conferiria os dados de ontem — que, com um dia
   de tolerância, passariam.
+
+Em paralelo com a checagem, `atualizar_vetores >> calcular_analogos` recalculam
+os [dias análogos](#dias-análogos-busca-vetorial), com um login que só executa as
+duas procedures.
 
 ### Backup
 
@@ -351,12 +406,102 @@ de sinal.
   imagem da VPS veio no horário europeu, e a ingestão comparava horas de
   Brasília com o relógio da máquina para decidir o que era previsão.
 
+## Dias análogos (busca vetorial)
+
+O "método dos análogos" da meteorologia: para cada um dos próximos 7 dias
+previstos, quais dias dos últimos 86 anos foram mais parecidos com ele, e o que
+aconteceu logo depois deles. Usa o tipo `VECTOR` e a função `VECTOR_DISTANCE`
+do SQL Server 2025.
+
+* **Vetores de atributos, não embeddings de IA.** Cada município × dia vira um
+  vetor de 6 dimensões que existem tanto no histórico quanto na previsão:
+  máxima, mínima, chuva, horas de chuva, vento máximo e radiação
+  ([`12_vetor_dias_analogos.sql`](sql/12_vetor_dias_analogos.sql)). A mecânica de
+  busca é a mesma de um embedding; a origem dos números é outra.
+* **Padronização por z-score.** Sem ela, a variável de faixa maior dominaria a
+  distância. Chuva e horas de chuva passam antes por `LOG(1 + x)`: a distribuição
+  é muito assimétrica (mediana de 0,3 mm por dia, média de 3,7 mm).
+* **Régua congelada.** Médias e desvios foram calculados uma vez e gravados
+  (`vet_regua`): o vetor do dia previsto precisa da mesma régua do histórico,
+  senão os dois não são comparáveis.
+* **Um análogo por ano, fora os últimos 30 dias.** No primeiro teste, 3 dos 10
+  mais parecidos eram de 1963: a mesma onda de calor contada três vezes. E os
+  dias recentes seriam o próprio episódio em curso
+  ([`13_vet_analogos.sql`](sql/13_vet_analogos.sql)).
+* **Busca exata, sem índice vetorial.** 7 dias × 6 municípios contra ~32 mil dias
+  de histórico dão ~1,3 milhão de distâncias, calculadas em segundos. O índice
+  DiskANN, ainda em preview, só faria sentido em outra escala.
+* **O painel nunca vê o cálculo pela metade**: a procedure troca o resultado
+  inteiro numa transação.
+
+A exploração que embasou essas escolhas está em
+[`analises/dias_analogos.sql`](analises/dias_analogos.sql).
+
+## Painel Power BI
+
+Cinco páginas, tema escuro próprio e uma segmentação de municípios sincronizada
+entre elas. O relatório está versionado como projeto **PBIP**
+([`powerbi/`](powerbi/)): o modelo em TMDL e as páginas em PBIR, texto puro que o
+Git compara linha a linha. Uma mudança de medida aparece num diff, e dá para criar
+um visual editando o JSON com o Power BI fechado.
+
+**Agora**: a última hora observada, as próximas 48 horas (chuva e temperatura) e
+os próximos 16 dias (chuva, máxima e mínima).
+
+![Página Agora](docs/img/painel-1-agora.png)
+
+**86 anos**: as faixas do aquecimento (uma barra por ano, colorida pela anomalia
+contra a média de 1961–1990), a anomalia anual com média móvel de 10 anos e os
+dias acima de 30 °C por década. Achado em Belo Horizonte: os anos 1960 tiveram
+26 dias por ano acima de 30 °C, contra 8 e 9 nas décadas de 1970 e 1980. A
+subida volta a partir dos anos 1990, e só 2020–2025 (27) passa dos anos 60. O
+aquecimento é nítido na anomalia média, mas não é uma linha reta em todo
+indicador.
+
+![Página 86 anos](docs/img/painel-2-86-anos.png)
+
+**Previsão × real**: o erro médio da máxima e da mínima por antecedência, o
+acerto de chuva (previu 1 mm ou mais e choveu, ou previu seco e não choveu) e a
+máxima prevista na véspera contra a realizada. Sai da
+[foto diária da previsão](#foto-diária-da-previsão).
+
+![Página Previsão × real](docs/img/painel-3-previsao-x-real.png)
+
+**Análogos**: para o dia escolhido (de hoje a 6 dias à frente), os 10 dias mais
+parecidos do histórico, quanto choveu nos 3 dias seguintes a cada um e de que
+década eles vêm. "Hoje" é o dia do último cálculo, feito às 04h20 pela
+`clima_historico`.
+
+![Página Análogos](docs/img/painel-4-analogos.png)
+
+**Pipeline**: a saúde da coleta, com taxa de sucesso, duração, últimas execuções
+e uma grade dia × hora dos últimos 7 dias. A página mede a **carga**
+(`etl_execucao`); as checagens de qualidade vivem no Airflow e avisam pelo
+Telegram.
+
+![Página Pipeline](docs/img/painel-5-pipeline.png)
+
+* **O painel só lê views**, do schema `bi` ([`11_bi_views.sql`](sql/11_bi_views.sql)),
+  nunca as tabelas. Mudar uma tabela não quebra o painel se a view mantiver o
+  contrato; as agregações pesadas ficam no SQL Server (4,5 milhões de linhas
+  horárias viram ~520 linhas anuais na página de 86 anos); e o login do painel
+  enxerga só esse schema.
+* **Janelas ancoradas na última leitura.** As 48 horas e os 16 dias são colunas
+  calculadas a partir da última hora observada, não filtros relativos ao relógio:
+  o painel mostra o que vem depois da última carga, não do momento em que alguém
+  o abre.
+* **Servidor em parâmetro** (`Servidor`), com o nome da VPS na Tailscale: o
+  endereço não fica gravado no relatório.
+* **Relações feitas à mão**, com a detecção automática desligada.
+* **Crédito da fonte em todas as páginas**: Open-Meteo (CC BY 4.0) e reanálise
+  ERA5.
+
 ## Acesso e segurança
 
 * **Banco e Airflow fora da internet.** As portas 1433 (SQL Server) e 8080
   (interface do Airflow) só aceitam conexões pela interface da rede privada
-  [Tailscale](https://tailscale.com). SSMS, Power BI e navegador conectam pelo IP
-  privado da VPS na Tailscale.
+  [Tailscale](https://tailscale.com). SSMS, Power BI e navegador conectam à VPS
+  pela Tailscale.
 * **SSH só por chave.** O login por senha está desligado em
   `/etc/ssh/sshd_config.d/00-hardening.conf`. O prefixo `00-` importa: a imagem
   da Contabo traz um `50-cloud-init.conf` com `PasswordAuthentication yes`, e no
@@ -365,10 +510,13 @@ de sinal.
 * **Nenhum segredo no repositório.** As senhas vivem só nos arquivos de ambiente
   da VPS (`.env` da ingestão e `airflow.env`, ambos `chmod 600` e fora do Git); o
   repositório traz apenas `.env.exemplo`.
-* **Um login por função, com o mínimo de permissão.** O Airflow não usa o `sa`:
-  a checagem roda com um login que só lê (`db_datareader`), e o backup com um
-  que só faz backup (`db_backupoperator`, mais `CREATE ANY DATABASE`, exigido
-  pelo `RESTORE VERIFYONLY`).
+* **Um login por função, com o mínimo de permissão.** As tarefas SQL do Airflow
+  e o Power BI não usam o `sa`. As checagens rodam com um login que só lê
+  (`db_datareader`). O backup usa um que só faz backup (`db_backupoperator`,
+  mais `CREATE ANY DATABASE`, exigido pelo `RESTORE VERIFYONLY`). A foto da
+  previsão usa um que só insere na tabela dela; os dias análogos, um que só
+  executa as duas procedures; e o Power BI, um que só lê o schema `bi`. Os
+  logins são criados à mão, com a senha fora dos scripts.
 * **Acesso restrito ao Drive.** O rclone usa um app OAuth próprio, com o escopo
   `drive.file`: ele enxerga só os arquivos que ele mesmo criou, não o Drive
   inteiro.
@@ -389,7 +537,9 @@ sudo ufw allow in on tailscale0 to any port 1433 proto tcp && sudo ufw allow in 
 
 **2. Schema.** No SSMS, conectado a `<IP_TAILSCALE_DA_VPS>`, execute os arquivos
 de `sql/` em ordem numérica. Na VPS, o equivalente é
-`export SA_PASSWORD='...' && ./sql/deploy.sh`.
+`export SA_PASSWORD='...' && ./sql/deploy.sh`. Os scripts 10, 11 e 13 dão
+permissão a logins que se criam à mão antes (o comando está no cabeçalho de cada
+um, com a senha como `<SENHA>`); sem o login, o script só avisa e segue.
 
 **3. Código na VPS.**
 
@@ -460,6 +610,8 @@ AIRFLOW__CORE__DEFAULT_TIMEZONE=America/Sao_Paulo
 AIRFLOW__DATABASE__SQL_ALCHEMY_CONN='postgresql+psycopg2://airflow:<SENHA_CODIFICADA>@localhost:5432/airflow_meta'
 AIRFLOW_CONN_CLIMA_SQLSERVER='{"conn_type":"odbc","host":"localhost","schema":"ClimaRMBH","login":"<LOGIN_LEITURA>","password":"<SENHA>","extra":{"TrustServerCertificate":"yes"}}'
 AIRFLOW_CONN_CLIMA_SQLSERVER_BACKUP='{"conn_type":"odbc","host":"localhost","schema":"ClimaRMBH","login":"<LOGIN_BACKUP>","password":"<SENHA>","extra":{"TrustServerCertificate":"yes"}}'
+AIRFLOW_CONN_CLIMA_SQLSERVER_SNAPSHOT='{"conn_type":"odbc","host":"localhost","schema":"ClimaRMBH","login":"<LOGIN_SNAPSHOT>","password":"<SENHA>","extra":{"TrustServerCertificate":"yes"}}'
+AIRFLOW_CONN_CLIMA_SQLSERVER_VETOR='{"conn_type":"odbc","host":"localhost","schema":"ClimaRMBH","login":"<LOGIN_VETOR>","password":"<SENHA>","extra":{"TrustServerCertificate":"yes"}}'
 AIRFLOW_VAR_TELEGRAM_TOKEN='<TOKEN_DO_BOT>'
 AIRFLOW_VAR_TELEGRAM_CHAT_ID='<CHAT_ID>'
 ```
@@ -499,7 +651,12 @@ Depois, instale o rclone e crie com `rclone config` um remote `clima_drive` para
 o Google Drive, usando um client ID próprio (o compartilhado do rclone esbarra
 em cota) e o escopo `drive.file`.
 
-**10. Atualizações.** Toda mudança chega pelo Git:
+**10. Power BI.** Com a Tailscale ligada, abra `powerbi/BI-ClimaRMBH.pbip` no
+Power BI Desktop. Em *Transformar dados › Editar parâmetros*, ponha em `Servidor`
+o nome da VPS na Tailscale. Na primeira atualização, escolha a credencial de
+*Banco de dados* com o login do painel.
+
+**11. Atualizações.** Toda mudança chega pelo Git:
 
 ```bash
 cd ~/clima && git pull
@@ -544,36 +701,53 @@ novo e rode `daemon-reload`.
 * **Credencial compartilhada tem cota compartilhada** — o client ID padrão do
   rclone devolvia erro de cota no Google; com um app OAuth próprio, o envio
   passou.
+* **Trabalho de painel também se versiona** — uma página inteira do Power BI se
+  perdeu sem ser salva, e nem o AutoRecovery tinha a versão boa. Com o relatório
+  em PBIP no Git, ela foi refeita por arquivo, e nenhuma mudança fica mais fora
+  do histórico.
+* **Aviso de log também erra** — todo log de tarefa SQL avisa que o driver ODBC
+  veio no extra da conexão, e não veio. O código do provider mostrou o defeito:
+  o aviso disparava sempre que o driver *não* vinha do extra (corrigido no
+  provider ODBC 4.13.2). Quem decide é o código, não a mensagem.
 * **Commit publicado não se edita** — corrige-se com um commit novo.
 
 ## Ressalva sobre os dados
 
 Open-Meteo entrega **reanálise e modelo numérico** em grade de ~9-25 km, não
 leitura de estação física no ponto exato do município. É o dado certo para série
-histórica longa e homogênea, e essa distinção deve aparecer no painel.
+histórica longa e homogênea, e o rodapé de cada página do painel cita a fonte e a
+reanálise.
 
 ## Roteiro
 
-**Para fechar a v1:** dicionário de dados · painel Power BI.
+**V1 concluída:** coleta, qualidade, backup, alerta, dias análogos, dicionário e
+painel.
 
-**Operação:** monitor externo, para avisar se a própria VPS parar · tabela de
-quarentena para as linhas que falharem nas checagens.
+**Operação:** monitor externo, para avisar se a própria VPS parar · login
+próprio para a ingestão, com permissão só nas tabelas que ela grava · uma coleta
+por hora, garantida (a página Pipeline mostrou horas com duas execuções) · tabela
+de quarentena para as linhas que falharem nas checagens · foto da previsão com o
+16º dia completo (hoje ele sai vazio às 00h10) · provider ODBC 4.13.2, quando
+sair.
 
-**Fase 2:** busca de "dias análogos" com o tipo `VECTOR` do SQL Server 2025 · API
-para servir os dados, em container Docker · avaliação do Metabase como
-alternativa ao Power BI · extensão com qualidade do ar (PM2.5, PM10, ozônio,
+**Fase 2:** API para servir os dados, em container Docker · avaliação do Metabase
+como alternativa ao Power BI · extensão com qualidade do ar (PM2.5, PM10, ozônio,
 pólen).
 
 ## Estrutura
 
 ```
-sql/        DDL numerado (01..09) + deploy.sh
+sql/        DDL numerado + deploy.sh: 01..09 banco e carga · 10 foto da previsão
+            11 views do Power BI · 12-13 dias análogos · 99 dicionário de dados
 ingestao/   open_meteo.py (API) · nomes.py (de-para) · banco.py (staging + MERGE)
             ingestao.py (CLI) · verificar_mapeamento.py · .env.exemplo
 airflow/    dags/clima_incremental.py · clima_historico.py · manutencao_backup.py
             dags/sql/checar_completude.sql · checar_nulos.sql · checar_faixas.sql
                      detalhar_faixas.sql · checar_atualidade.sql
+                     gravar_snapshot_previsao.sql
             dags/comum/alertas.py · systemd/airflow@.service
-analises/   consultas de exploração (SQL dinâmico)
-docs/       amostras de payload da API
+powerbi/    BI-ClimaRMBH.pbip (modelo TMDL + relatório PBIR) · tema_clima_escuro.json
+analises/   consultas de exploração (nulos com SQL dinâmico, dias análogos)
+docs/       dicionario_dados.md (gerado) · gerar_dicionario_dados.sql
+            amostras de payload da API · img/ (telas do painel)
 ```
