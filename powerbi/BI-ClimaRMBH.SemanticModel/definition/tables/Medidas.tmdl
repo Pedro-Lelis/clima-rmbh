@@ -218,12 +218,6 @@ table Medidas
 		formatString: 0
 		lineageTag: 80a55442-4a8d-4850-8a50-f652cd1671c6
 
-	/// Minimo de previsoes avaliadas para um ponto aparecer: com menos, o ponto e ruido.
-	/// Caso que motivou (05/12/2026): antecedencia 15 tinha uma previsao so.
-	measure 'Amostra suficiente' = [Previsões avaliadas] >= 5
-		isHidden
-		lineageTag: 23a053de-57db-4c23-8a37-d1b05b52a691
-
 	measure 'Dias avaliados' = DISTINCTCOUNT ( vw_previsao_x_realizado[data_id] )
 		formatString: 0
 		lineageTag: 5b25b77d-b061-48ba-8eee-907587a1970f
@@ -250,6 +244,12 @@ table Medidas
 		lineageTag: 181043a6-a0e7-4298-9ffa-f20d59717127
 
 		annotation PBI_FormatHint = {"isCustom":true}
+
+	/// Minimo de previsoes avaliadas para um ponto aparecer: com menos, o ponto e ruido.
+	/// Caso que motivou (05/12/2026): antecedencia 15 tinha uma previsao so.
+	measure 'Amostra suficiente' = [Previsões avaliadas] >= 5
+		isHidden
+		lineageTag: 23a053de-57db-4c23-8a37-d1b05b52a691
 
 	partition Medidas = m
 		mode: import

@@ -5,7 +5,7 @@
     "x": 12.5,
     "y": 300,
     "z": 1000,
-    "height": 238,
+    "height": 262,
     "width": 176.25,
     "tabOrder": 0
   },
@@ -528,5 +528,23 @@
     },
     "drillFilterOtherVisuals": true
   },
-  "parentGroupName": "6bfe8372ea6c75ac7016"
+  "parentGroupName": "6bfe8372ea6c75ac7016",
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "bd83309d2938bdfa45c7",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "vw_municipio"
+              }
+            },
+            "Property": "nome"
+          }
+        },
+        "type": "Categorical"
+      }
+    ]
+  }
 }
