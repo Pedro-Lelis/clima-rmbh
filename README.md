@@ -30,37 +30,54 @@ painel estão em [Painel Power BI](#painel-power-bi).
 
 ## Arquitetura
 
+```mermaid
+flowchart TB
+    api["Open-Meteo<br>/v1/archive<br>/v1/forecast"]
+    subgraph vps["VPS Ubuntu 24.04"]
+        subgraph af["Airflow 3"]
+            his["clima_historico<br>diária: ERA5, atualidade<br>e dias análogos"]
+            bkp["manutencao_backup<br>diária: BACKUP<br>+ VERIFYONLY"]
+            inc["clima_incremental<br>horária: 3 checagens<br>+ foto da previsão"]
+        end
+        ing["ingestao.py"]
+        subgraph sql["SQL Server 2025"]
+            stg["stg_*"] -- MERGE --> fato["fact_* / dim_*"]
+            fato --> vet["vet_*<br>busca vetorial"]
+            fato --> bi["views do schema bi"]
+        end
+        pg[("PostgreSQL<br>metadados do Airflow")]
+    end
+    api --> ing
+    inc & his -- dispara --> ing
+    ing --> sql
+    af -. estado .-> pg
+    sql -- Tailscale --> pbi["Power BI"]
+    bkp -- rclone --> gd["Google Drive"]
+    af -- falha em qualquer tarefa --> tg["Telegram"]
 ```
-                 ┌───────────────────────── VPS Ubuntu 24.04 ──────────────────────────┐
-                 │                                                                     │
- Open-Meteo ─────┼─▶ ingestao.py ──▶ stg_* ──MERGE──▶ fact_* / dim_*   (SQL Server)    │
- /v1/archive     │       ▲                                  │                          │
- /v1/forecast    │       │ dispara                          ├─▶ vet_* (busca vetorial) │
-                 │       │                                  └─▶ views do schema bi ────┼──▶ Power BI
-                 │   Airflow 3                                                         │
-                 │     clima_incremental   horária: 3 checagens + foto da previsão     │
-                 │     clima_historico     diária: ERA5, atualidade, dias análogos     │
-                 │     manutencao_backup   diária: BACKUP ─▶ VERIFYONLY ─▶ rclone ─────┼──▶ Google Drive
-                 │     falha em qualquer tarefa ───────────────────────────────────────┼──▶ Telegram
-                 │       │ estado interno                                              │
-                 │       ▼                                                             │
-                 │   PostgreSQL (metadados do Airflow)                                 │
-                 └───────────────────────────── Tailscale ─────────────────────────────┘
-                                                    │
-                                    SSMS · Power BI · interface do Airflow
-```
+
+Banco e Airflow ficam fora da internet: SSMS, Power BI e a interface do Airflow
+entram pela Tailscale ([Acesso e segurança](#acesso-e-segurança)).
 
 ## Modelo de dados
 
-```
-                 dim_municipio                      dim_data
-                (municipio_id)                      (data_id)
-                       |                                |
-        +--------------+----------------+---------------+--------------+
-        |              |                |               |              |
-fact_clima_historico_hora   fact_clima_historico_dia   fact_clima_atual_hora   fact_clima_atual_dia
-      /v1/archive                /v1/archive               /v1/forecast            /v1/forecast
-    município x dia x hora     município x dia        município x dia x hora    município x dia
+```mermaid
+flowchart LR
+    subgraph hist["Histórico: ERA5 (/v1/archive)"]
+        direction TB
+        hh["fact_clima_historico_hora<br>município × dia × hora"]
+        hd["fact_clima_historico_dia<br>município × dia"]
+        hh ~~~ hd
+    end
+    mun["dim_municipio<br>municipio_id"]
+    dat["dim_data<br>data_id"]
+    subgraph atual["Atual: previsão (/v1/forecast)"]
+        direction TB
+        ah["fact_clima_atual_hora<br>município × dia × hora"]
+        ad["fact_clima_atual_dia<br>município × dia"]
+        ah ~~~ ad
+    end
+    hist --- mun & dat --- atual
 ```
 
 Quatro fatos, não uma: **origem** (reanálise histórica × modelo de previsão) e
