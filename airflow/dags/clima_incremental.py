@@ -16,6 +16,7 @@ Coleta contínua de dados da **API Open-Meteo** para 6 municípios.
 Busca os últimos 7 dias e 16 dias à frente, atualizando o **SQL Server** via `MERGE` idempotente.
 Após a carga, três checagens em paralelo: completude (552 horas por município), nenhuma coluna de medida 100% nula, e valores dentro dos limites físicos e coerentes entre si (coerência só até 3 dias à frente: a previsão de longo prazo pode vir inconsistente na própria fonte).
 Com as três verdes, grava a foto diária da previsão (`fact_previsao_snapshot_dia`), uma vez por dia, para medir o erro da previsão por antecedência.
+Se a checagem de faixas falhar, `detalhar_faixas` grava no log as linhas que quebraram cada regra, antes que a carga da hora seguinte sobrescreva a evidência (a fonte já mandou dados inconsistentes que se corrigiram sozinhos uma hora depois).
 """
 
 with DAG(
@@ -68,4 +69,17 @@ with DAG(
         show_return_value_in_logs=True,  # o SELECT final do script (linhas_gravadas) aparece no log
     )
 
+    # so roda se a checar_faixas falhar: guarda no log as linhas que quebraram, antes
+    # que o MERGE da proxima carga as sobrescreva; com a checagem verde, fica skipped
+    detalhar_faixas = SQLExecuteQueryOperator(
+        task_id="detalhar_faixas",
+        conn_id="clima_sqlserver",
+        sql="sql/detalhar_faixas.sql",
+        hook_params={"driver": "ODBC Driver 18 for SQL Server"},
+        trigger_rule="one_failed",
+        retries=0,
+        show_return_value_in_logs=True,
+    )
+
     carregar >> [checar_completude, checar_nulos, checar_faixas] >> gravar_snapshot
+    checar_faixas >> detalhar_faixas

@@ -164,7 +164,8 @@ Duas DAGs de coleta e uma de manutenção. A coleta incremental é a DAG
 * uma tarefa `BashOperator` que executa a ingestão no ambiente Python dela — o
   Airflow tem o seu próprio, e as dependências dos dois não se misturam;
 * três checagens de qualidade em paralelo logo depois da carga — completude,
-  nulos e faixas de valores (abaixo).
+  nulos e faixas de valores (abaixo) — e, se a de faixas falhar, uma tarefa que
+  guarda no log as linhas que quebraram.
 
 ### Checagem de completude
 
@@ -244,6 +245,20 @@ realizadas e início da previsão); os limites físicos continuam valendo para
 todas as linhas. Subir a tolerância foi descartado — com 120 W/m², a regra não
 pegaria mais nada. Um erro do nosso pipeline (coluna trocada, unidade errada)
 apareceria também no realizado, que segue coberto.
+
+**Terceira vez (05/12/2026), agora na chuva.** `nao_negativos` e
+`coerencia_precipitacao` falharam juntas numa sequência de horas e passaram
+sozinhas. A API chamada direto já vinha limpa, e a consulta na fato depois da
+carga seguinte voltou vazia: de novo, a evidência tinha sido sobrescrita. Como a
+investigação de 13/11 dependeu de capturar a carga à mão, a captura virou parte
+da DAG. A tarefa `detalhar_faixas` ([`detalhar_faixas.sql`](airflow/dags/sql/detalhar_faixas.sql))
+só roda quando a checagem falha (`trigger_rule="one_failed"`). Ela grava no log
+as linhas que quebraram, segundos depois da checagem e antes da próxima carga,
+com regra, município, hora, tipo (previsto ou realizado), valor, limite e as
+partes de cada soma. Ela espelha as 16 regras e usa a mesma conexão de leitura,
+sem tabela nem login novo. Com a checagem verde, a tarefa fica *skipped*. A
+próxima falha já chega com a resposta da pergunta que decide a regra: o defeito
+está só na previsão (vira aviso) ou também no realizado (continua bloqueando)?
 
 ### Histórico
 
@@ -517,8 +532,9 @@ novo e rode `daemon-reload`.
   nos dados normais; capturar a carga e chamar a API direto provou que o erro
   estava na fonte. A correção foi restringir *onde* a regra vale, não afrouxar
   a tolerância.
-* **Checagem que falha deveria guardar a evidência** — com staging zerada e
+* **Checagem que falha precisa guardar a evidência** — com staging zerada e
   `MERGE` sobrescrevendo, o dado que disparou o alarme some na carga seguinte.
+  Depois da terceira vez, a captura virou tarefa da DAG (`detalhar_faixas`).
 * **Tolerância pode esconder uma dependência faltando** — sem `carregar >>
   checar`, a checagem de atualidade rodaria antes da carga e aprovaria os dados
   de ontem, porque um dia de atraso está dentro da regra.
@@ -556,7 +572,7 @@ ingestao/   open_meteo.py (API) · nomes.py (de-para) · banco.py (staging + MER
             ingestao.py (CLI) · verificar_mapeamento.py · .env.exemplo
 airflow/    dags/clima_incremental.py · clima_historico.py · manutencao_backup.py
             dags/sql/checar_completude.sql · checar_nulos.sql · checar_faixas.sql
-                     checar_atualidade.sql
+                     detalhar_faixas.sql · checar_atualidade.sql
             dags/comum/alertas.py · systemd/airflow@.service
 analises/   consultas de exploração (SQL dinâmico)
 docs/       amostras de payload da API
